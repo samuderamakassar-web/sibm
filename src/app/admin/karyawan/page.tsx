@@ -14,6 +14,8 @@ import AdminShell from "../../../components/admin/AdminShell";
 import AdminIcon from "../../../components/admin/AdminIcon";
 import Tile from "../../../components/admin/Tile";
 import { daerahTulis } from "@/lib/daerah";
+import { daftarkanKeArmada, kendaraanMilikPic, platBelumDiArmada, type KendaraanRingkas } from "@/lib/kendaraanMaster";
+import Link from "next/link";
 
 function normalizeNoWA(raw: string): string {
   if (!raw) return "";
@@ -43,6 +45,8 @@ export default function ManajemenKaryawanPage() {
   });
 
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [armada, setArmada] = useState<KendaraanRingkas[]>([]);
+  const [mendaftarkan, setMendaftarkan] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -69,8 +73,42 @@ export default function ManajemenKaryawanPage() {
       setEmployees(empList);
     });
 
-    return () => unsubscribe();
+    // §189 master armada — plat karyawan yang belum terdaftar di sini tidak terlihat oleh Driver/Security
+    const unsubArmada = onSnapshot(collection(db, "master_kendaraan"), (snap) => {
+      setArmada(snap.docs.map((d) => ({ id: d.id, ...d.data() } as KendaraanRingkas)));
+    });
+
+    return () => { unsubscribe(); unsubArmada(); };
   }, [isReady, session]);
+
+  // §189 Tawarkan daftarkan plat ke master armada (sumber daftar kendaraan menu Driver & Security Parkir)
+  const tawarkanDaftarArmada = async (nama: string, departemen: string, plat: string, tanya = true) => {
+    if (!platBelumDiArmada(plat, armada)) return;
+    const lama = kendaraanMilikPic(nama, armada);
+    const infoLama = lama.length
+      ? `
+
+Kendaraan lama atas nama ${nama} di armada: ${lama.map((k) => k.plat_nomor || k.kendaraan).join(", ")}. Kendaraan lama tidak dihapus otomatis — hapus/ubah PIC-nya di menu Kendaraan bila sudah tidak dipakai.`
+      : "";
+    if (tanya) {
+      const ok = await confirm({
+        title: "Daftarkan ke Armada?",
+        message: `Plat ${plat} belum terdaftar di daftar armada, jadi Driver & Security belum bisa menemukannya. Daftarkan sekarang dengan PIC ${nama}?${infoLama}`,
+        confirmText: "Ya, Daftarkan",
+      });
+      if (!ok) return;
+    }
+    setMendaftarkan(plat);
+    try {
+      const label = await daftarkanKeArmada(nama, departemen, plat, armada);
+      showToast(`${label} terdaftar di armada. Lengkapi jenis, pajak & foto di menu Kendaraan.`, "success");
+    } catch (error) {
+      console.error("Error daftar armada:", error);
+      showToast("Gagal mendaftarkan kendaraan ke armada.", "error");
+    } finally {
+      setMendaftarkan(null);
+    }
+  };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -99,6 +137,7 @@ export default function ManajemenKaryawanPage() {
       }
 
       setFormData({ nama: "", departemen: "", plat_kendaraan: "", no_wa: "", email: "" });
+      await tawarkanDaftarArmada(dataToSave.nama, dataToSave.departemen, dataToSave.plat_kendaraan);
     } catch (error) {
       console.error("Error menyimpan karyawan:", error);
       showToast("Gagal menyimpan data.", "error");
@@ -205,6 +244,8 @@ export default function ManajemenKaryawanPage() {
       (emp.email || "").toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const belumDiArmada = employees.filter((emp) => platBelumDiArmada(emp.plat_kendaraan, armada));
+
   if (!isReady || !session) return null;
   const adminName = session.nama || "Admin";
 
@@ -243,7 +284,7 @@ export default function ManajemenKaryawanPage() {
                   </optgroup>
                 </select>
               </div>
-              <Input label="Plat Nomor Kendaraan" name="plat_kendaraan" value={formData.plat_kendaraan} onChange={handleInputChange} placeholder="Contoh: DD 5678 QA (Opsional)" />
+              <Input label="Plat Nomor Kendaraan" name="plat_kendaraan" value={formData.plat_kendaraan} onChange={handleInputChange} placeholder="Contoh: DD 5678 QA (Opsional)" hint="Plat baru otomatis ditawarkan untuk didaftarkan ke armada agar muncul di menu Driver & Security." />
               <Input
                 label="No. WhatsApp *"
                 type="tel"
@@ -306,6 +347,13 @@ export default function ManajemenKaryawanPage() {
             </label>
           </div>
 
+          {belumDiArmada.length > 0 && (
+            <div style={{ background: "var(--warn-50)", color: "var(--warn)", border: "1px solid var(--warn)", borderRadius: "12px", padding: "12px 14px", marginBottom: "14px", fontSize: "13px", lineHeight: 1.5 }}>
+              <b>{belumDiArmada.length} plat kendaraan karyawan belum terdaftar di armada</b> sehingga tidak muncul di menu Driver & Security Parkir:{" "}
+              {belumDiArmada.map((e) => `${e.plat_kendaraan} (${e.nama})`).join(", ")}. Klik <b>Daftarkan</b> pada kolom Kendaraan, lalu lengkapi detailnya di <Link href="/admin/kendaraan" style={{ color: "inherit", fontWeight: 700 }}>menu Kendaraan</Link>.
+            </div>
+          )}
+
           <Table>
             <THead>
               <Tr>
@@ -325,7 +373,22 @@ export default function ManajemenKaryawanPage() {
                     <Td>
                       <span style={{ background: "var(--info-50)", color: "var(--info)", padding: "4px 10px", borderRadius: "8px", fontSize: "12px", fontWeight: "bold" }}>{emp.departemen}</span>
                     </Td>
-                    <Td style={{ color: "var(--muted)", fontSize: "13px" }}>{emp.plat_kendaraan || <span style={{ opacity: 0.5 }}>-</span>}</Td>
+                    <Td style={{ color: "var(--muted)", fontSize: "13px" }}>
+                      {emp.plat_kendaraan || <span style={{ opacity: 0.5 }}>-</span>}
+                      {platBelumDiArmada(emp.plat_kendaraan, armada) && (
+                        <div style={{ marginTop: "6px", display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                          <span style={{ background: "var(--warn-50)", color: "var(--warn)", padding: "2px 8px", borderRadius: "8px", fontSize: "11px", fontWeight: 700 }}>Belum di armada</span>
+                          <button
+                            type="button"
+                            disabled={mendaftarkan === emp.plat_kendaraan}
+                            onClick={() => tawarkanDaftarArmada(emp.nama, emp.departemen, emp.plat_kendaraan)}
+                            style={{ background: "var(--info-50)", color: "var(--info)", border: "none", padding: "4px 10px", borderRadius: "8px", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}
+                          >
+                            {mendaftarkan === emp.plat_kendaraan ? "Mendaftarkan…" : "Daftarkan"}
+                          </button>
+                        </div>
+                      )}
+                    </Td>
                     <Td style={{ color: "var(--muted)", fontSize: "13px" }}>{emp.no_wa || <span style={{ opacity: 0.5 }}>-</span>}</Td>
                     <Td style={{ color: "var(--muted)", fontSize: "13px" }}>{emp.email || <span style={{ opacity: 0.5 }}>-</span>}</Td>
                     <Td style={{ textAlign: "center", whiteSpace: "nowrap" }}>

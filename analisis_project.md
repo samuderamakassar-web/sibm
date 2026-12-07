@@ -3572,3 +3572,11 @@ User: apakah asumsi beban kerja sudah selaras dengan okupansi & plotting area; b
 2. Tidak selaras: (a) karyawan dilayani OB menghitung 67 orang termasuk 10 staf gedung sendiri (Driver, Security, Cleaning, Office Boy, BM) -> sekarang hanya karyawan tenant (57); (b) toilet dihitung 6 (segmen SOP) padahal Zona Publik 8 ruang toilet + toilet basement -> sekarang dari Zona Publik; (c) 6 area bersama Okupansi belum masuk Zona Publik.
 3. Disimpan: ob_karyawan_per_orang 35 -> 40 (standar, setelah staf internal dikeluarkan). Zona Publik + Basement · Toilet (TOILET), Basement · Mushallah, Lantai 1 · UKS, Lantai 2 · Ruang Tunggu, Lantai 3 · Teras, Lantai 3 · Gudang | mingguan (LAIN). Cadangan scratchpad backup-beban-zona-187.json.
 4. Hasil: CS kebutuhan 2 (luas 1,67 orang; posisi harian 2) = 100% Seimbang; OB 57/40 x 1,1 + ruang tenant 0,66 = 2,23 vs 2 = 111% Padat (sebelumnya 2,76 = 138%). Area Lantai 2 & 3 yang direnovasi (241,8 m² kosong) masih dihitung ringan x 0,3.
+
+## 189. Plat Karyawan Otomatis Didaftarkan ke Armada (7 Desember 2026)
+
+User: butuh tempat menambah kendaraan/PIC yang dipakai driver; kendaraan baru karyawan (ganti kendaraan) sudah ditambah tapi driver tidak menemukannya.
+1. Penyebab: plat diisi di Master Data Karyawan (employees_directory.plat_kendaraan) saja. Menu Driver (Armada, Inspeksi, Servis) & Security Parkir hanya membaca master_kendaraan. Data live: DD 1266 XDV (Muh Yusuf Mangarengi) & B 2036 PZQ (Bernard Hutagaol; di armada tercatat B 2306 PZQ — cek apakah ganti kendaraan atau salah ketik) belum ada di armada.
+2. Baru src/lib/kendaraanMaster.ts: normPlat, platBelumDiArmada, kendaraanMilikPic, daftarkanKeArmada (salin kategori/warna/unit/status dari kendaraan lama PIC yang sama; unit dari departemen bila tidak ada).
+3. Master Data Karyawan: simpan karyawan dengan plat yang belum di armada -> konfirmasi "Daftarkan ke Armada?" (menyebut kendaraan lama PIC itu; kendaraan lama tidak dihapus otomatis). Banner jumlah plat belum di armada + badge & tombol "Daftarkan" di kolom Kendaraan, tautan ke menu Kendaraan untuk melengkapi jenis/pajak/foto.
+4. Tempat tambah/ubah kendaraan & PIC tetap menu Admin > Kendaraan & Uji Emisi (Tambah Kendaraan).
